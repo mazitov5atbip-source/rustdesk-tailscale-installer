@@ -1,0 +1,15 @@
+# Секреты и локальные настройки
+config.ps1
+
+# Сторонние установщики и бинарники (скачиваются tools/Get-Vendor.ps1)
+vendor/
+
+# Собранные EXE
+*.exe
+
+# Отчёты и логи
+*.log
+result.txt
+result-*.txt
+exedir.txt
+install/result*.txt
