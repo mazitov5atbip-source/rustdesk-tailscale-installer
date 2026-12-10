@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tailscale: аккаунт и ключ — инструкция</title>
+<style>
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; padding: 0;
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    background: #eef1f5; color: #1e293b; line-height: 1.55;
+  }
+  .top {
+    background: #0b1220; color: #fff; padding: 26px 0 24px;
+    border-bottom: 4px solid #f97316;
+  }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 0 22px; }
+  .top h1 { margin: 0 0 6px; font-size: 27px; letter-spacing: -0.3px; }
+  .top p { margin: 0; color: #94a3b8; font-size: 15px; }
+  .top .badge-line { display: inline-block; margin-top: 12px; background: rgba(249,115,22,.16); color: #fdba74; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; }
+
+  .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px 28px; margin: 22px 0; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+  .card h2 { margin: 0 0 10px; font-size: 20px; color: #0f172a; }
+  .card p { margin: 8px 0; }
+  .lead { font-size: 15px; }
+
+  .notice { border-left: 4px solid #f97316; background: #fff7ed; padding: 14px 18px; border-radius: 8px; margin: 18px 0; }
+  .notice b { color: #9a3412; }
+  .warn { border-left: 4px solid #dc2626; background: #fef2f2; padding: 14px 18px; border-radius: 8px; margin: 18px 0; }
+  .warn b { color: #991b1b; }
+  .ok { border-left: 4px solid #16a34a; background: #f0fdf4; padding: 14px 18px; border-radius: 8px; margin: 18px 0; }
+  .ok b { color: #166534; }
+
+  .step { margin: 30px 0 0; }
+  .step:first-child { margin-top: 8px; }
+  .step-head { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 10px; }
+  .num {
+    flex: none; width: 38px; height: 38px; border-radius: 50%;
+    background: #f97316; color: #fff; font-weight: 700; font-size: 19px;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(249,115,22,.35);
+  }
+  .step-head .t { font-size: 18px; font-weight: 650; color: #0f172a; padding-top: 5px; }
+  .step-head .t small { display: block; font-size: 13px; font-weight: 500; color: #64748b; margin-top: 2px; }
+
+  .shot { display: block; width: 100%; height: auto; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 28px rgba(15,23,42,.12); margin: 12px 0 6px; }
+  .caption { font-size: 12.5px; color: #64748b; margin: 6px 0 0; }
+
+  a { color: #2563eb; text-decoration: none; border-bottom: 1px solid rgba(37,99,235,.3); }
+  a:hover { border-bottom-color: #2563eb; }
+  code, .code {
+    font-family: Consolas, 'Courier New', monospace; background: #f1f5f9;
+    border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px 7px; font-size: 13.5px; color: #0f172a;
+  }
+  .urlbox {
+    display: block; background: #0f172a; color: #e2e8f0; border-radius: 9px;
+    padding: 12px 15px; font-family: Consolas, 'Courier New', monospace; font-size: 14px;
+    margin: 10px 0; word-break: break-all;
+  }
+  .urlbox a { color: #93c5fd; border: none; }
+  ul, ol { margin: 8px 0; padding-left: 24px; }
+  li { margin: 5px 0; }
+  .cols { display: flex; gap: 22px; flex-wrap: wrap; }
+  .cols > div { flex: 1 1 300px; }
+  .footer { text-align: center; color: #64748b; font-size: 13px; padding: 10px 0 34px; }
+  .kbd {
+    display: inline-block; background: #fff; border: 1px solid #cbd5e1; border-bottom-width: 2px;
+    border-radius: 5px; padding: 0 6px; font-size: 12.5px; font-family: Consolas, monospace; color: #334155;
+  }
+  @media print {
+    body { background: #fff; }
+    .card { box-shadow: none; border-color: #ddd; }
+    .shot { box-shadow: none; }
+    .top { background: #fff; color: #000; border-bottom-color: #f97316; }
+    .top p { color: #555; }
+  }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="wrap">
+    <h1>Tailscale: аккаунт и ключ доступа</h1>
+    <p>Пошаговая инструкция для установки сервера RustDesk + Tailscale.</p>
+    <div class="badge-line">Установщик ждёт вас — не закрывайте его окно</div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <div class="card">
+    <h2>Что нужно сделать</h2>
+    <p class="lead">
+      Серверу нужен <b>auth key</b> — одноразовая строка вида <code>tskey-auth-…</code>.
+      Она даёт установщику право подключить этот компьютер к вашей сети Tailscale.
+      Ключ создаётся в админке Tailscale за пару минут.
+    </p>
+    <div class="notice">
+      <b>У вас уже есть аккаунт Tailscale?</b> Всё равно пройдите шаги 3–8: ключ всё равно нужно создать.
+      Если аккаунта нет — на шаге 1 выберите любой удобный способ входа, он создастся автоматически.
+    </div>
+    <p>
+      Сайт: <a href="https://login.tailscale.com/start" target="_blank" rel="noopener">https://login.tailscale.com/start</a><br>
+      Страница ключей: <a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">https://login.tailscale.com/admin/settings/keys</a>
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>Шаги</h2>
+
+    <div class="step">
+      <div class="step-head">
+        <div class="num">1</div>
+        <div class="t">Выберите способ входа
+          <small>Откройте сайт Tailscale и нажмите любую кнопку входа.</small>
+        </div>
+      </div>
+      <img class="shot" src="01-signup.png" alt="Страница регистрации Tailscale: кнопки входа через Google, Microsoft, GitHub, Apple">
+      <p class="caption">Подойдёт Google, Microsoft, GitHub или Apple. Бесплатного тарифа достаточно для личного использования.</p>
+    </div>
+
+    <div class="step">
+      <div class="step-head">
+        <div class="num">2</div>
+        <div class="t">Войдите в аккаунт
+          <small>Если аккаунта ещё нет, он создастся при первом входе.</small>
+        </div>
+      </div>
+      <img class="shot" src="02-login.png" alt="Страница входа Tailscale">
+      <p class="caption">Используйте тот же способ, что выбрали на шаге 1. После входа откроется админка.</p>
+    </div>
+
+    <div class="step">
+      <div class="step-head">
+        <div class="num">3</div>
+        <div class="t">Откройте Settings
+          <small>В левом меню админки, самый низ списка.</small>
+        </div>
+      </div>
+      <div class="step-head" style="margin-top:16px">
+        <div class="num">4</div>
+        <div class="t">Перейдите на вкладку Keys
+          <small>Вкладки находятся под заголовком Settings.</small>
+        </div>
+      </div>
+      <div class="step-head" style="margin-top:16px">
+        <div class="num">5</div>
+        <div class="t">Нажмите «Generate auth key…»
+          <small>Кнопка справа от заголовка Auth keys.</small>
+        </div>
+      </div>
+      <img class="shot" src="03-keys.png" alt="Админка Tailscale: Settings, вкладка Keys, кнопка Generate auth key">
+      <p class="caption">Путь: Settings → Keys → Generate auth key…</p>
+    </div>
+
+    <div class="step">
+      <div class="step-head">
+        <div class="num">6</div>
+        <div class="t">Включите Reusable
+          <small>Это позволит использовать ключ на нескольких компьютерах.</small>
+        </div>
+      </div>
+      <div class="step-head" style="margin-top:16px">
+        <div class="num">7</div>
+        <div class="t">Нажмите «Generate key»</div>
+      </div>
+      <img class="shot" src="04-dialog.png" alt="Окно Generate auth key: переключатель Reusable и кнопка Generate key">
+      <p class="caption">Рекомендуемые настройки: Reusable — включено, Ephemeral — выключено, Pre-approved — включено, Expiration — 90 дней.</p>
+    </div>
+
+    <div class="step">
+      <div class="step-head">
+        <div class="num">8</div>
+        <div class="t">Скопируйте ключ
+          <small>Он показывается один раз. Нажмите Copy или выделите строку целиком.</small>
+        </div>
+      </div>
+      <img class="shot" src="05-copy.png" alt="Окно с созданным ключом tskey-auth и кнопкой Copy">
+      <p class="caption">Ключ выглядит так: <code>tskey-auth-k…</code>. Копируйте его целиком, без пробелов.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Вернитесь в установщик</h2>
+    <p>
+      В окне установщика вставьте ключ в строку <b>«Вставьте tskey-auth-…»</b> и нажмите <span class="kbd">Enter</span>.
+      Вставить можно правым щелчком мыши или сочетанием <span class="kbd">Ctrl</span>+<span class="kbd">V</span>.
+    </p>
+    <div class="ok">
+      <b>Готово.</b> Установщик сам подключит компьютер к Tailscale, поставит RustDesk-сервер и покажет адрес и ключ сервера в конце.
+    </div>
+    <div class="warn">
+      <b>Ключ — это секрет.</b> Не отправляйте его в чаты, не публикуйте и не коммитьте в git.
+      Если ключ попал не туда — отзовите его в админке: Keys → найти ключ → Revoke.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>После установки</h2>
+    <ul>
+      <li>В админке Tailscale откройте <b>Machines</b>, найдите сервер и нажмите <b>Disable key expiry</b> — иначе через 90 дней устройство попросит повторный вход.</li>
+      <li>Клиентские компьютеры подключайте тем же ключом (он reusable) или создайте отдельный.</li>
+      <li>Адрес сервера и публичный ключ RustDesk установщик запишет в <code>result.txt</code> и <code>result-&lt;имя-ПК&gt;.txt</code>.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>Если что-то пошло не так</h2>
+    <div class="cols">
+      <div>
+        <p><b>Браузер не открылся.</b><br>
+        Скопируйте адрес вручную:</p>
+        <div class="urlbox"><a href="https://login.tailscale.com/start" target="_blank" rel="noopener">https://login.tailscale.com/start</a></div>
+        <div class="urlbox"><a href="https://login.tailscale.com/admin/settings/keys" target="_blank" rel="noopener">https://login.tailscale.com/admin/settings/keys</a></div>
+      </div>
+      <div>
+        <p><b>Нет кнопки Generate auth key.</b><br>
+        Проверьте, что вы в разделе <b>Settings → Keys</b>, а не в Machines. Кнопка находится справа от заголовка «Auth keys».</p>
+        <p><b>Ключ не принимается.</b><br>
+        Он должен начинаться с <code>tskey-auth-</code> и быть скопирован целиком. Проверьте, что не захватили лишний пробел или перевод строки.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Инструкция лежит рядом с установщиком: <code>help\tailscale-help.html</code><br>
+    Сторонние компоненты: Tailscale — tailscale.com, RustDesk — rustdesk.com
+  </div>
+</div>
+
+</body>
+</html>

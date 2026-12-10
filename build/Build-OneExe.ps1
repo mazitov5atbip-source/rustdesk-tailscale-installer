@@ -76,6 +76,15 @@ if (Test-Path (Join-Path $repo 'README.md')) {
     Copy-Item (Join-Path $repo 'README.md') (Join-Path $stage 'README.md') -Force
 }
 
+# инструкция со скриншотами (открывается установщиком)
+$helpSrc = Join-Path $repo 'install\help'
+if (-not (Test-Path (Join-Path $helpSrc 'tailscale-help.html'))) {
+    throw "нет инструкции: $helpSrc\tailscale-help.html"
+}
+$helpDst = Join-Path $stage 'help'
+New-Item -ItemType Directory -Path $helpDst -Force | Out-Null
+Copy-Item -Path (Join-Path $helpSrc '*') -Destination $helpDst -Recurse -Force
+
 # ---------------------------------------------------------------- config
 $cfg = @{ TailscaleAuthKey = ''; Hostname = ''; RendezvousServer = ''; RustDeskKey = '' }
 if (Test-Path $ConfigPath) {

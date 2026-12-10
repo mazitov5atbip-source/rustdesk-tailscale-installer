@@ -10,10 +10,15 @@
 Всё работает без публичных серверов RustDesk: клиенты ходят на ваш `hbbs/hbbr`
 через Tailscale или локальную сеть.
 
+**Установщик полностью офлайн по компонентам:** Tailscale, RustDesk,
+RustDesk Server и NSSM уже лежат внутри EXE. Во время установки ничего
+не скачивается — интернет нужен только для входа в Tailscale и связи между ПК.
+
 ## Быстрый старт
 
 ```powershell
-# 1. Скачать сторонние установщики в vendor\ (в git не попадают)
+# 1. Скачать сторонние установщики в vendor\ — ТОЛЬКО ДЛЯ СБОРКИ
+#    (в git не попадают; в готовый EXE они уже входят)
 powershell -ExecutionPolicy Bypass -File .\tools\Get-Vendor.ps1
 
 # 2. Создать локальный конфиг
@@ -44,12 +49,37 @@ powershell -ExecutionPolicy Bypass -File .\build\Build-OneExe.ps1 `
 3. На клиентах: `install\Install-Client.bat` от администратора.
 
 Батники сами запрашивают UAC. Логи и `result.txt` создаются рядом со скриптами.
+`tailscale-setup.msi` / `rustdesk-setup.exe` и остальные компоненты должны лежать
+рядом со скриптом или в `vendor\` — установщик ничего не скачивает.
+
+## Первый запуск: нет аккаунта Tailscale
+
+Если ключ не задан в `config.ps1`, серверный установщик спросит:
+
+```
+У вас уже есть аккаунт Tailscale? (y/n)
+```
+
+При ответе `n` он:
+
+1. Откроет локальную инструкцию `help\tailscale-help.html` со скриншотами
+   и пронумерованными шагами.
+2. Откроет в браузере страницу входа Tailscale.
+3. После нажатия Enter откроет страницу ключей `Settings → Keys`.
+4. Попросит вставить ключ `tskey-auth-...` и проверит формат.
+
+Скриншоты и подписи к ним лежат в `install\help` и попадают внутрь EXE.
+Инструкция работает без интернета: картинки локальные.
+
+В режиме Client установщик тоже может открыть эту инструкцию, но ключ
+обычно выдаёт владелец tailnet.
 
 ## Режим Server
 
 Что делает:
 
-1. Ставит Tailscale и авторизует по `TailscaleAuthKey`.
+1. Ставит Tailscale (файл уже внутри) и авторизует по `TailscaleAuthKey`
+   либо проводит по созданию аккаунта и ключа со скриншотами.
 2. Раскладывает `hbbs.exe` / `hbbr.exe` в `C:\ProgramData\RustDeskServer`.
 3. Ставит их службами через [NSSM](https://nssm.cc/): автозапуск, перезапуск при падении, логи в той же папке.
 4. Открывает брандмауэр: TCP 21115, 21116, 21118, 21119; UDP 21116; TCP 21117.
@@ -113,14 +143,17 @@ install/
   Install-Server.bat
   Uninstall-RemoteStack.ps1
   Uninstall-RemoteStack.bat
+  help/
+    tailscale-help.html       инструкция: аккаунт и auth key
+    01-signup.png … 05-copy.png
 build/
-  Build-OneExe.ps1            сборка EXE
+  Build-OneExe.ps1            сборка EXE (кладёт help внутрь)
   Launcher.cs                 распаковка + пароль
   Sign-Exe.ps1                самоподписанный сертификат
   app.ico
   BaGG-CodeSigning.cer
 tools/
-  Get-Vendor.ps1              загрузка сторонних установщиков
+  Get-Vendor.ps1              загрузка сторонних установщиков (для сборки)
 vendor/                       (gitignore) rustdesk/tailscale/server/nssm
 config.example.ps1
 ```
@@ -165,11 +198,15 @@ EXE подписывается самоподписанным сертифика
 | `hbbs` не стартует | `C:\ProgramData\RustDeskServer\hbbs.err.log` |
 | Нет ключа сервера | `Get-Content C:\ProgramData\RustDeskServer\id_ed25519.pub` |
 | Tailscale не авторизуется | срок/тип auth key, `tailscale status` |
+| Нет аккаунта Tailscale | установщик откроет `help\tailscale-help.html`; вручную: `https://login.tailscale.com/start` |
+| Не открылась инструкция | откройте `help\tailscale-help.html` из папки установщика или `%LOCALAPPDATA%\RemoteStack\help` |
 | RDP не включается | RDP-сервер есть только в Pro/Enterprise/Education |
 
 ## Сторонние компоненты
 
-Проект не хранит их в git, `tools\Get-Vendor.ps1` скачивает:
+В git их нет. Для сборки `tools\Get-Vendor.ps1` скачивает их один раз
+в `vendor\`, после чего они попадают внутрь EXE. При установке ничего
+не скачивается:
 
 - [RustDesk](https://github.com/rustdesk/rustdesk) — AGPL-3.0
 - [RustDesk Server](https://github.com/rustdesk/rustdesk-server) — AGPL-3.0

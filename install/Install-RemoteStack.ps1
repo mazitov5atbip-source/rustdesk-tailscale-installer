@@ -13,11 +13,16 @@
     Настройки можно передать параметрами или файлом config.ps1
     (см. config.example.ps1 в корне проекта).
 
+    Все компоненты (Tailscale, RustDesk, RustDesk Server, NSSM) уже лежат
+    рядом со скриптом или внутри EXE. Во время установки ничего не скачивается.
+
 .PARAMETER Mode
     Client (по умолчанию) или Server.
 
 .PARAMETER TailscaleAuthKey
     Ключ tskey-auth-... из admin console Tailscale.
+    Если не указан, установщик предложит создать аккаунт и откроет
+    инструкцию со скриншотами (help\tailscale-help.html).
 
 .PARAMETER RustDeskPassword
     Постоянный пароль RustDesk (только Client). Если не указан — спросит.
@@ -52,6 +57,7 @@ param(
     [switch]$EnableRdp,
     [switch]$NoTailscale,
     [switch]$NoRustDesk,
+    [switch]$NoBrowser,
     [switch]$Force
 )
 
@@ -79,6 +85,7 @@ $RendezvousServer = ($RendezvousServer -replace '^https?://', '').Trim()
 if ($RendezvousServer -match '^(.+?):\d+$') { $RendezvousServer = $Matches[1] }
 
 $LogFile = Join-Path $PSScriptRoot ("install-{0}.log" -f $env:COMPUTERNAME)
+$HelpFile = Join-Path $PSScriptRoot 'help\tailscale-help.html'
 $passwordState = 'не задан'
 $rdIdFinal = ''
 $tsIp = ''
@@ -196,11 +203,13 @@ function Set-RustDeskServer {
     [IO.File]::WriteAllLines($Path, [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
 }
 
-function Get-File {
-    param([string]$Url, [string]$OutFile)
-    Write-Host "   загрузка: $Url"
-    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing -TimeoutSec 600
-    if (-not (Test-Path $OutFile)) { throw "не удалось скачать $Url" }
+function Get-BundledFile {
+    param([string]$Name)
+    $local = Join-Path $PSScriptRoot $Name
+    if (Test-Path $local) { return $local }
+    $vendor = Join-Path (Split-Path $PSScriptRoot -Parent) ('vendor\' + $Name)
+    if (Test-Path $vendor) { return $vendor }
+    return ''
 }
 
 # ID через CLI с таймаутом: GUI-процесс может не завершиться сам
@@ -255,6 +264,60 @@ function Get-LanIPv4 {
     return ''
 }
 
+function Open-Url {
+    param([string]$Url)
+    if ($NoBrowser) {
+        Write-Host "   ссылка: $Url" -ForegroundColor Gray
+        return $false
+    }
+    try {
+        Start-Process $Url | Out-Null
+        return $true
+    } catch {
+        Warn "не удалось открыть браузер: $($_.Exception.Message)"
+        Write-Host "   откройте вручную: $Url" -ForegroundColor Yellow
+        return $false
+    }
+}
+
+function Show-TailscaleHelp {
+    if (-not (Test-Path $script:HelpFile)) {
+        Warn 'инструкция help\tailscale-help.html не найдена'
+        return
+    }
+    if ($NoBrowser) {
+        Ok "инструкция: $script:HelpFile"
+        return
+    }
+    try {
+        Start-Process $script:HelpFile | Out-Null
+        Ok 'открыл инструкцию со скриншотами'
+    } catch {
+        Warn "не удалось открыть инструкцию: $script:HelpFile"
+    }
+}
+
+# Мастер для тех, у кого ещё нет аккаунта Tailscale
+function Start-TailscaleAccountWizard {
+    Write-Host ''
+    Write-Host '   ── Создание аккаунта и ключа Tailscale ──' -ForegroundColor Cyan
+    Write-Host '   1. Откроется сайт Tailscale. Войдите через Google, Microsoft, GitHub или Apple.'
+    Write-Host '   2. Если аккаунта нет, он создастся автоматически при первом входе.'
+    Write-Host '   3. В админке: Settings -> Keys -> Generate auth key...'
+    Write-Host '   4. Reusable: ON, затем Generate key и скопируйте ключ tskey-auth-...'
+    Write-Host ''
+    Show-TailscaleHelp
+    if (Open-Url 'https://login.tailscale.com/start') {
+        Ok 'открыл страницу входа Tailscale'
+    }
+    Write-Host ''
+    Read-Host '   Нажмите Enter, когда войдёте в аккаунт' | Out-Null
+    if (Open-Url 'https://login.tailscale.com/admin/settings/keys') {
+        Ok 'открыл страницу ключей'
+    }
+    Write-Host '   Инструкция со скриншотами: help\tailscale-help.html' -ForegroundColor DarkGray
+}
+
 # ---------------------------------------------------------------- 0. проверки
 Step 'Проверка окружения'
 if (-not (Test-Admin)) { Die 'Запустите от имени администратора (или через .bat).' }
@@ -269,24 +332,20 @@ if (-not $NoTailscale) {
 
     $tsExe = "$env:ProgramFiles\Tailscale\tailscale.exe"
     if (-not (Test-Path $tsExe)) {
-        $tsMsi   = Join-Path $PSScriptRoot 'tailscale-setup.msi'
-        $tsSetup = Join-Path $PSScriptRoot 'tailscale-setup.exe'
-        if (Test-Path $tsMsi) {
+        $tsMsi   = Get-BundledFile 'tailscale-setup.msi'
+        $tsSetup = Get-BundledFile 'tailscale-setup.exe'
+        if (-not $tsMsi -and -not $tsSetup) {
+            Die 'Не найден tailscale-setup.msi/exe рядом со скриптом. Запустите полный установщик (EXE).'
+        }
+        if ($tsMsi) {
             Write-Host '   установка из локального tailscale-setup.msi (до 10 минут)...'
             $tsInst = Start-Process -FilePath 'msiexec.exe' -PassThru `
                 -ArgumentList @('/i', ('"' + $tsMsi + '"'), '/qn', '/norestart')
             if (-not (Wait-Proc $tsInst 600)) { Warn 'Установщик Tailscale не завершился за 10 минут — остановлен' }
             else { Write-Host ''; Ok ("msiexec код " + $tsInst.ExitCode) }
-        } elseif (Test-Path $tsSetup) {
+        } else {
             Write-Host '   установка из локального tailscale-setup.exe (silent)...'
             $tsInst = Start-Process -FilePath $tsSetup -ArgumentList '/quiet', '/norestart' -PassThru
-            if (-not (Wait-Proc $tsInst 600)) { Warn 'Установщик Tailscale не завершился за 10 минут — остановлен' }
-            else { Write-Host '' }
-        } else {
-            $setup = Join-Path $env:TEMP 'tailscale-setup.exe'
-            Get-File 'https://pkgs.tailscale.com/stable/tailscale-setup-latest.exe' $setup
-            Write-Host '   установка (silent, до 10 минут)...'
-            $tsInst = Start-Process -FilePath $setup -ArgumentList '/quiet', '/norestart' -PassThru
             if (-not (Wait-Proc $tsInst 600)) { Warn 'Установщик Tailscale не завершился за 10 минут — остановлен' }
             else { Write-Host '' }
         }
@@ -308,9 +367,37 @@ if (-not $NoTailscale) {
     if ($state -ne 'Running' -or $Force) {
         if (-not $TailscaleAuthKey) {
             Write-Host ''
-            Write-Host '   Нужен auth key из admin console: Settings -> Keys -> Generate auth key' -ForegroundColor Yellow
-            Write-Host '   (Reusable: Yes, Ephemeral: No, Pre-approved).' -ForegroundColor Yellow
-            $TailscaleAuthKey = (Read-Host '   Вставьте tskey-auth-...').Trim()
+            if ($Mode -eq 'Server') {
+                Write-Host '   Для сервера нужен ключ доступа Tailscale.' -ForegroundColor Yellow
+                $hasAccount = Read-Host '   У вас уже есть аккаунт Tailscale? (y/n)'
+                if ($hasAccount -notmatch '^(y|Y|д|Д)') {
+                    Start-TailscaleAccountWizard
+                } else {
+                    Write-Host '   Где взять ключ: Settings -> Keys -> Generate auth key...' -ForegroundColor Yellow
+                    $openKeys = Read-Host '   Открыть инструкцию и страницу ключей? (y/n)'
+                    if ($openKeys -match '^(y|Y|д|Д)') {
+                        Show-TailscaleHelp
+                        if (Open-Url 'https://login.tailscale.com/admin/settings/keys') {
+                            Ok 'открыл страницу ключей'
+                        }
+                    }
+                }
+            } else {
+                Write-Host '   Нужен auth key от владельца tailnet.' -ForegroundColor Yellow
+                Write-Host '   Если аккаунта нет: создайте его на сайте Tailscale или попросите ключ у администратора.' -ForegroundColor Yellow
+                $openKeys = Read-Host '   Открыть инструкцию и страницу ключей? (y/n)'
+                if ($openKeys -match '^(y|Y|д|Д)') {
+                    Show-TailscaleHelp
+                    if (Open-Url 'https://login.tailscale.com/admin/settings/keys') {
+                        Ok 'открыл страницу ключей'
+                    }
+                }
+            }
+            while ($true) {
+                $TailscaleAuthKey = (Read-Host '   Вставьте tskey-auth-...').Trim()
+                if ($TailscaleAuthKey -match '^tskey-auth-') { break }
+                Warn 'Ключ должен начинаться с tskey-auth-... Попробуйте ещё раз.'
+            }
         }
         if ($TailscaleAuthKey -notmatch '^tskey-auth-') { Die 'Ключ не похож на tskey-auth-...' }
 
@@ -346,10 +433,10 @@ if ($Mode -eq 'Server') {
 
     New-Item -ItemType Directory -Path $serverDir -Force | Out-Null
 
-    # бинарники сервера
-    $srvZip = Join-Path $PSScriptRoot 'rustdesk-server-windows-x86_64.zip'
-    if (-not (Test-Path $srvZip)) {
-        Get-File 'https://github.com/rustdesk/rustdesk-server/releases/download/1.1.16/rustdesk-server-windows-x86_64-unsigned.zip' $srvZip
+    # бинарники сервера (уже внутри установщика)
+    $srvZip = Get-BundledFile 'rustdesk-server-windows-x86_64.zip'
+    if (-not $srvZip) {
+        Die 'Не найден rustdesk-server-windows-x86_64.zip. Запустите полный Server-установщик (EXE).'
     }
     $tmpDir = Join-Path $env:TEMP ('rds-' + [guid]::NewGuid().ToString('N'))
     try {
@@ -364,22 +451,10 @@ if ($Mode -eq 'Server') {
     }
     Ok "файлы сервера: $serverDir"
 
-    # nssm
-    $nssm = Join-Path $PSScriptRoot 'nssm.exe'
-    if (-not (Test-Path $nssm)) {
-        $nssmZip = Join-Path $env:TEMP 'nssm.zip'
-        Get-File 'https://nssm.cc/release/nssm-2.24.zip' $nssmZip
-        $nssmTmp = Join-Path $env:TEMP ('nssm-' + [guid]::NewGuid().ToString('N'))
-        try {
-            Expand-Archive -Path $nssmZip -DestinationPath $nssmTmp -Force
-            $found = Get-ChildItem $nssmTmp -Recurse -Filter nssm.exe | Where-Object { $_.FullName -match 'win64' } | Select-Object -First 1
-            if (-not $found) { $found = Get-ChildItem $nssmTmp -Recurse -Filter nssm.exe | Select-Object -First 1 }
-            if (-not $found) { throw 'nssm.exe не найден в архиве' }
-            Copy-Item $found.FullName $nssm -Force
-        } finally {
-            Remove-Item $nssmTmp -Recurse -Force -ErrorAction SilentlyContinue
-            Remove-Item $nssmZip -Force -ErrorAction SilentlyContinue
-        }
+    # nssm (уже внутри установщика)
+    $nssm = Get-BundledFile 'nssm.exe'
+    if (-not $nssm) {
+        Die 'Не найден nssm.exe. Запустите полный Server-установщик (EXE).'
     }
 
     function Remove-ServerService {
@@ -463,23 +538,11 @@ if (-not $NoRustDesk) {
     Step 'RustDesk'
 
     if (-not (Test-Path $rdExe)) {
-        $rdSetup = Join-Path $PSScriptRoot 'rustdesk-setup.exe'
-        if (Test-Path $rdSetup) {
-            Ok 'использую локальный rustdesk-setup.exe'
-        } else {
-            $asset = $null
-            try {
-                $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/rustdesk/rustdesk/releases/latest' `
-                    -Headers @{ 'User-Agent' = 'Install-RemoteStack' } -TimeoutSec 60
-                $asset = $rel.assets | Where-Object { $_.name -like '*x86_64.exe' } | Select-Object -First 1
-            } catch { Warn "GitHub API недоступен: $($_.Exception.Message)" }
-
-            if (-not $asset) { Die 'Нет установщика. Положите rustdesk-setup.exe рядом со скриптом.' }
-            $rdSetup = Join-Path $env:TEMP $asset.name
-            Write-Host '   скачивание с GitHub (2-5 минут)...'
-            Get-File $asset.browser_download_url $rdSetup
-            Start-Sleep -Seconds 1
+        $rdSetup = Get-BundledFile 'rustdesk-setup.exe'
+        if (-not $rdSetup) {
+            Die 'Не найден rustdesk-setup.exe. Запустите полный установщик (EXE).'
         }
+        Ok 'использую локальный rustdesk-setup.exe'
 
         Write-Host '   запуск установщика (до 5 минут)...'
         $inst = Start-Process -FilePath $rdSetup -ArgumentList '--silent-install' -PassThru
